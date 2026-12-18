@@ -5,6 +5,8 @@ django-cors-headers>=4.4
 gunicorn>=22.0
 psycopg[binary,pool]>=3.1
 celery>=5.4
+# Kombu 5.7 imports packaging.version when loading the Redis transport.
+packaging>=24
 redis>=5.0,<6
 openai>=1.0,<3
 pinecone>=5.0

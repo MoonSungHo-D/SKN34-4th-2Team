@@ -10,6 +10,8 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
 
 COPY lms_api/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
+# Fail the build before deployment if Celery cannot load its broker transport.
+RUN python -c "import kombu.transport.redis"
 
 COPY lms_api /app
 # Django question sharing imports DB-free planning contracts from the AI source.
