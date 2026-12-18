@@ -28,11 +28,11 @@ afterEach(() => {
   else Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
 });
 
-function reply(text: string) {
+function reply(text: string, draftPolicy = false) {
   return {
     ok: true, headers: { get: () => 'application/x-ndjson' },
     body: { getReader: () => ({ read: async () => ({ done: false, value: new TextEncoder().encode(
-      JSON.stringify({ type: 'token', content: text }) + '\n' + JSON.stringify({ type: 'done' }) + '\n') }) }) },
+      JSON.stringify({ type: 'token', content: text }) + '\n' + JSON.stringify({ type: 'done', draftPolicy }) + '\n') }) }) },
   };
 }
 function send(text: string) {
@@ -44,6 +44,20 @@ function send(text: string) {
   });
   act(() => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 }
+
+it('keeps one draft note below the answer and never carries it into the next reply', async () => {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(reply('아니요. 초안 기준으로는 100%예요.\n\n이 기준은 초안이며 승인 여부가 확인되지 않았어요.', true))
+    .mockResolvedValueOnce(reply('다음 답변')));
+  send('마일리지 조건은?');
+  await act(async () => {});
+  expect(host.textContent).toContain('아니요. 100%예요.');
+  expect(host.textContent?.match(/초안/g)).toHaveLength(1);
+  send('다음 질문');
+  await act(async () => {});
+  expect(host.textContent).toContain('다음 답변');
+  expect(host.querySelectorAll('[role="note"]')).toHaveLength(1);
+});
 
 it('sends one conversation ID and retains it when the panel is closed and reopened', async () => {
   const fetch = vi.fn().mockResolvedValue(reply('합성 응답'));

@@ -53,6 +53,28 @@ class AnswerStreamingTests(TestCase):
         self.assertEqual(state['token_in'],10)
         self.assertNotIn('internal',state['answer'])
 
+    def test_draft_flag_follows_current_documents_only(self):
+        from langchain_core.documents import Document
+
+        class Chain:
+            def stream(self, inputs, config):
+                yield AIMessageChunk(content='answer')
+
+        bot = self.bot(Chain())
+        inputs = self.inputs()
+        for status in ('draft', 'approved', 'unverified'):
+            def prepare(request, original=bot._prepare_call):
+                state, config = original(request)
+                state['documents'] = [Document(page_content='정책', metadata={
+                    '_namespace': 'policy', 'approval_status': status,
+                })]
+                return state, config
+
+            with patch.object(bot, '_prepare_call', prepare), patch.object(api, 'write_generation_log', return_value=''):
+                events = [json.loads(line) for line in api._ndjson_chat(bot, inputs, {})]
+            self.assertEqual(events[-1].get('draftPolicy', False), status == 'draft')
+            self.assertEqual(events[0]['content'], 'answer')
+
     def test_stream_error_propagates_after_partial_answer_without_repeating(self):
         class Chain:
             def stream(self, inputs, config):

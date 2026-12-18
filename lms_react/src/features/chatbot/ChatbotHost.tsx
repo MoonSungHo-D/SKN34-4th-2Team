@@ -19,7 +19,16 @@ interface Message {
   text: string;
   /** 아직 흘러나오는 중인가 */
   streaming?: boolean;
+  draftPolicy?: boolean;
   feedback?: 'up' | 'down';
+}
+
+// Only strip known boilerplate, never arbitrary sentences containing "초안".
+function policyBody(text: string) {
+  return text
+    .replace(/(^|[.!?]\s+)(?:제공된 )?(?:\*\*)?초안(?:\*\*)?\s*기준으로는\s+/g, '$1')
+    .replace(/(?:^|\s+)이 기준은 초안이며 승인 여부가 확인되지 않았어요\.$/, '')
+    .trim() || text;
 }
 
 /** 다른 화면이 학습 도우미를 여는 신호 — 연습장 튜터의 「학습 도우미」 탭 */
@@ -81,7 +90,7 @@ export function ChatbotHost() {
   if (user === null || user.role !== 'student') return null;
 
   /** 답을 몇 글자씩 흘려보낸다. */
-  const stream = (text: string, onFirstChar?: () => void) => {
+  const stream = (text: string, onFirstChar?: () => void, draftPolicy = false) => {
     const streamThread = threadId.current;
     const id = `bot-${Date.now()}`;
     // API 대기 중에도 thinking 이 true 일 수 있다. 타이핑 직전에 잠깐 더 보여 준다.
@@ -90,7 +99,7 @@ export function ChatbotHost() {
     const start = window.setTimeout(() => {
       if (threadId.current !== streamThread) return;
       setThinking(false);
-      setMessages((m) => [...m, { id, role: 'bot', text: '', streaming: true }]);
+      setMessages((m) => [...m, { id, role: 'bot', text: '', streaming: true, draftPolicy }]);
       let cursor = 0;
       const tick = () => {
         if (threadId.current !== streamThread) return;
@@ -137,6 +146,7 @@ export function ChatbotHost() {
       };
       const id = `bot-${Date.now()}`;
       let text = '';
+      let draftPolicy = false;
       const append = (delta: string) => {
         if (!isCurrent()) return;
         if (!text && delta) window.requestAnimationFrame(logFirstChar);
@@ -169,11 +179,11 @@ export function ChatbotHost() {
       }
       if (!response?.ok || !response.headers.get('content-type')?.includes('application/x-ndjson') || !response.body) {
         try {
-          const { data } = await http.post<{ answer?: string }>('/chat',
+          const { data } = await http.post<{ answer?: string; draftPolicy?: boolean }>('/chat',
             { message: question, threadId: currentThread }, { signal: controller.signal });
           if (!isCurrent()) return;
           requestMs = performance.now() - requestStarted;
-          stream(data.answer || '답변을 받지 못했습니다.', logFirstChar);
+          stream(data.answer || '답변을 받지 못했습니다.', logFirstChar, data.draftPolicy === true);
         } catch {
           if (!isCurrent()) return;
           stream('학습 도우미에 잠시 연결하지 못했습니다. 잠시 후 다시 시도하세요.');
@@ -192,7 +202,7 @@ export function ChatbotHost() {
           buffer = lines.pop() ?? '';
           for (const line of lines) {
             if (!line.trim()) continue;
-            let event: { type: string; content?: string; message?: string };
+            let event: { type: string; content?: string; message?: string; draftPolicy?: boolean };
             try {
               event = JSON.parse(line) as typeof event;
             } catch {
@@ -200,7 +210,10 @@ export function ChatbotHost() {
             }
             if (event.type === 'token' && event.content) append(event.content);
             if (event.type === 'error') throw new Error(event.message || '답변 생성 중 오류가 발생했습니다.');
-            if (event.type === 'done') completed = true;
+            if (event.type === 'done') {
+              draftPolicy = event.draftPolicy === true;
+              completed = true;
+            }
           }
           if (done && !completed) throw new Error('답변 전송이 중단됐습니다.');
         }
@@ -211,7 +224,7 @@ export function ChatbotHost() {
         if (isCurrent()) {
           setThinking(false);
           setBusy(false);
-          setMessages((items) => items.map((item) => (item.id === id ? { ...item, streaming: false } : item)));
+          setMessages((items) => items.map((item) => (item.id === id ? { ...item, streaming: false, draftPolicy } : item)));
           requestController.current = null;
         }
       }
@@ -288,7 +301,10 @@ export function ChatbotHost() {
           <div key={message.id} className={`bubble-row bubble-row--${message.role}`}>
             {message.role === 'bot' && <RobotHead size={36} />}
             <div className={`bubble bubble--${message.role}`}>
-            <MarkdownLite text={message.text} />
+            <MarkdownLite text={message.draftPolicy ? policyBody(message.text) : message.text} />
+            {message.draftPolicy && !message.streaming && (
+              <div className="bubble__policy-note" role="note">참고한 규정에 승인 전 초안이 포함돼요.</div>
+            )}
             {message.role === 'bot' && message.streaming !== true && (
               <Row gap={4}>
                 <Spacer />

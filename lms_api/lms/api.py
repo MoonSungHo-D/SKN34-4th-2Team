@@ -351,9 +351,12 @@ def chat(request, body: ChatIn):
             "answer": "학습 도우미에 잠시 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
         }
     answer = body_json.get("answer") or body_json.get("text") or body_json.get("message") or ""
+    reply = {"answer": answer or "답변을 받지 못했습니다."}
+    if body_json.get("draftPolicy") is True:
+        reply["draftPolicy"] = True
     upstream_ms = (time.perf_counter() - upstream_started) * 1000
     return Response(
-        {"answer": answer or "답변을 받지 못했습니다."},
+        reply,
         headers={"Server-Timing": f"ai_upstream;dur={upstream_ms:.1f}"},
     )
 

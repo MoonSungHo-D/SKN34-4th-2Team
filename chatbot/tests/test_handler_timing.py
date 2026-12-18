@@ -33,7 +33,7 @@ class HandlerTimingTests(TestCase):
                 clock[0] += 20
                 if broken_snapshot:
                     raise ValueError('snapshot unavailable')
-                return {}
+                return {'has_draft_policy': mode == 'draft'}
 
         bot = Bot()
         def consume(response):
@@ -63,6 +63,13 @@ class HandlerTimingTests(TestCase):
             payload = log.call_args.args[1]
         self.assertFalse(any(key.startswith('handler') for key in bot.received))
         return payload, result
+
+    def test_only_draft_responses_carry_a_footer_flag(self):
+        for route in ('proxy', 'proxy_stream'):
+            for mode in ('success', 'draft', 'error'):
+                _, result = self.run_case(route, mode)
+                message = result if route == 'proxy' else result[-1]
+                self.assertEqual(message.get('draftPolicy', False), mode == 'draft')
 
     def test_three_handlers_measure_preparation_and_preserve_generation_clock(self):
         for route in ('proxy', 'proxy_stream', 'stream'):

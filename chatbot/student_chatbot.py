@@ -214,9 +214,9 @@ ANSWER_PROMPT = """
 - 정책 질문은 첫 문장에서 질문에 바로 답하고, 이어서 적용 조건과 예외를 설명한다.
   근거가 부족하면 무엇을 확인할 수 없는지 먼저 말한다.
 - 답변에 사용한 정책의 approval_status가 draft 또는 unverified이면 확정·승인된 규정으로 단정하지 않는다.
-  문서 상태를 묻는 경우에만 상태를 먼저 답한다. 그 외에는 "초안 기준으로는" 같은 서두를 쓰지 않는다.
-  draft는 초안, unverified는 승인 여부가 확인되지 않은 자료임을 답변 끝에 한 번만 짧게 알린다.
-  이미 상태를 답했거나 계산 안내에 포함했다면 반복하지 않는다. 사용하지 않은 문서의 상태는 언급하지 않는다.
+  draft의 승인 상태는 화면 하단에 따로 표시된다. 본문에는 초안 안내, 승인 여부에 대한 서두나 맺음말을 쓰지 않는다.
+  단, 문서의 승인 상태 자체를 묻는 경우에는 질문에 직접 답한다.
+  unverified는 승인 여부가 확인되지 않은 자료임을 한 번만 알린다. 계산 안내에 포함했다면 반복하지 않는다.
   테스트용·미승인 자료의 구체적 제한은 유지한다. 이 상태만으로 실제 심사가 진행 중이라고 말하지 않는다.
   연결된 조문도 같은 상태로 취급한다.
 - context_truncated가 true이거나 unresolved_article_refs가 있으면 필요한 참조 근거가
@@ -284,7 +284,7 @@ ANSWER_PROMPT = """
 - calculation_rules.review_status가 unverified이면 승인 여부가 확인되지 않은 계산 기준이다.
   generated_unconfirmed와 unverified는 실제 심사 진행 여부를 나타내지 않는다. 승인된 상태로 바꾸거나 확정값으로 단정하지 않는다.
   일반 출석 현황에는 "현재 등록 일정·정책 기준으로 계산한 예상이에요."처럼 짧게 한 번 안내한다.
-  초안·테스트용·미승인 자료 등 구체적 제한이 제공되면 그 제한도 숨기지 않는다.
+  계산의 가정, 테스트용 자료의 한계 등 구체적인 제한은 설명하되 화면에 표시되는 초안 안내는 생략한다.
   장려금·수당·지급 여부를 묻는 경우에만 실제 지급 여부는 별도 확인이 필요하다는 설명을 덧붙인다.
   내부 계산 기준 label의 "장려금"은 사용자의 지급 질문이 아니다. 서버 답변 범위가 일반 출석 질문이면
   일반 현황·필요일·기록 미확인·초안 안내에도 지급 주의나 장려금 자격 설명을 추가하지 않는다.
@@ -368,6 +368,7 @@ class ChatState(MessagesState):
     documents: list[Document]
     answer: str
     sources: list[dict[str, str]]
+    has_draft_policy: bool
     retrieval_ms: int
     llm_ms: int
     supervisor_ms: int
@@ -1403,6 +1404,7 @@ class LmsStudentChatbot:
         if basis.basis is None:
             basis = resolve_attendance_basis(state['question'])  # Direct node invocation compatibility.
         effective_question = state.get('attendance_effective_question') or scoped_question(basis)
+        has_draft_policy = False
         other_question = state.get('attendance_other_question') or ''
         if other_question:
             effective_question = other_question
@@ -1419,6 +1421,7 @@ class LmsStudentChatbot:
                 student_context=student_context, documents=documents, mode=context_mode,
                 cohort=str(state.get('cohort') or ''))
             context_text = context_build.text
+            has_draft_policy = any(doc.metadata.get('approval_status') == 'draft' for doc in documents)
             prompt_chars = len(ANSWER_PROMPT) + len(context_text) + len(effective_question) + sum(
                 len(str(message.content)) for message in history
             )
@@ -1478,6 +1481,7 @@ class LmsStudentChatbot:
         update: dict[str, Any] = {
             "answer": answer,
             "sources": sources,
+            "has_draft_policy": has_draft_policy,
             "documents": [],
             "messages": [AIMessage(content=answer)],
             "llm_ms": int(state.get("llm_ms", 0) or 0) + _elapsed_ms(started),
@@ -1535,6 +1539,7 @@ class LmsStudentChatbot:
 
         graph_input: dict[str, Any] = {
             "question": question, "messages": [("user", question)],
+            "has_draft_policy": False,
             "chat_thread_id": thread_id,
             "attendance_basis": None, "attendance_effective_question": '',
             "attendance_other_question": '',
@@ -1594,6 +1599,7 @@ class LmsStudentChatbot:
         route = str(values.get("route") or "")
         return {
             "promptVersion": chatbot_prompt_version(),
+            "has_draft_policy": values.get("has_draft_policy") is True,
             "model": supervisor_model_name(),
             "route": route,
             "namespaces": list(values.get("namespaces") or []),

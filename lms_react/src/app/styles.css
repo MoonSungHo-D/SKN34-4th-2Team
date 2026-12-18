@@ -6771,6 +6771,15 @@ body:has(.coach-ask:not([hidden], [hidden] .coach-ask)) .chatbot-launcher {
   margin-bottom: 0;
 }
 
+.bubble__policy-note {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--outline-variant, currentColor);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
 .bubble__vote {
   border: 0;
   background: transparent;

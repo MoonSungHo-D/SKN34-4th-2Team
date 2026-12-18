@@ -86,9 +86,9 @@ class PolicyReferenceContextTests(unittest.TestCase):
     def test_policy_answer_leads_with_conclusion_and_limits_status_notice(self):
         from chatbot.student_chatbot import ANSWER_PROMPT
         self.assertIn('첫 문장에서 질문에 바로 답', ANSWER_PROMPT)
-        self.assertIn('문서 상태를 묻는 경우에만 상태를 먼저 답', ANSWER_PROMPT)
-        self.assertIn('draft는 초안, unverified는 승인 여부가 확인되지 않은 자료', ANSWER_PROMPT)
-        self.assertIn('답변 끝에 한 번만', ANSWER_PROMPT)
+        self.assertIn('문서의 승인 상태 자체를 묻는 경우', ANSWER_PROMPT)
+        self.assertIn('draft의 승인 상태는 화면 하단', ANSWER_PROMPT)
+        self.assertIn('본문에는 초안 안내', ANSWER_PROMPT)
         self.assertIn('계산 안내에 포함했다면 반복하지 않는다', ANSWER_PROMPT)
 
     def test_legacy_namespace_does_not_fetch_graph_edges(self):

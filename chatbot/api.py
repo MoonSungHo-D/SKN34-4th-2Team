@@ -262,7 +262,10 @@ def _ndjson_chat(
         log_id = write_generation_log(None, payload)
     except Exception:
         log_id = ""
-    yield json.dumps(build_done_event(log_id, payload), ensure_ascii=False) + "\n"
+    done = build_done_event(log_id, payload)
+    if status == "success" and snapshot.get("has_draft_policy") is True:
+        done["draftPolicy"] = True
+    yield json.dumps(done, ensure_ascii=False) + "\n"
 
 
 @router.post("/stream")
@@ -361,6 +364,8 @@ def proxy_chat(
         write_generation_log(None, payload)
     except Exception:
         pass
+    if not err and snapshot.get("has_draft_policy") is True:
+        return {"answer": answer, "draftPolicy": True}
     return {"answer": answer}
 
 
