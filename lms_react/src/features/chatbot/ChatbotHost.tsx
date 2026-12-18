@@ -25,10 +25,15 @@ interface Message {
 
 // Only strip known boilerplate, never arbitrary sentences containing "초안".
 function policyBody(text: string) {
-  return text
+  const body = text
     .replace(/(^|[.!?]\s+)(?:제공된 )?(?:\*\*)?초안(?:\*\*)?\s*기준으로는\s+/g, '$1')
-    .replace(/(?:^|\s+)이 기준은 초안이며 승인 여부가 확인되지 않았어요\.$/, '')
-    .trim() || text;
+    .trim();
+  // Only remove a standalone status disclaimer at the end of a substantive answer.
+  const suffix = /(?:[.!?]\s+|\n+)([^\n.!?]+[.!?]?)$/u.exec(body);
+  if (!suffix) return body || text;
+  const line = suffix[1].replace(/\*\*/g, '').trim();
+  const statusOnly = /^(?:(?:다만|참고로|단)[, ]+)?(?:이 기준은 |해당 기준은 |이 규정은 |해당 규정은 )?(?:초안이며 |초안으로,? |초안이라,? )?승인 여부가 확인되지 않(?:았어요|았습니다|은 규정안에 적힌 내용이라,? 확정된 운영 기준인지는 확인할 수 없어요)\.?$/u;
+  return statusOnly.test(line) ? body.slice(0, -suffix[1].length).trim() || text : body || text;
 }
 
 /** 다른 화면이 학습 도우미를 여는 신호 — 연습장 튜터의 「학습 도우미」 탭 */

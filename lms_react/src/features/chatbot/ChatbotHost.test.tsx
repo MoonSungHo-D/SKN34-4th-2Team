@@ -59,6 +59,20 @@ it('keeps one draft note below the answer and never carries it into the next rep
   expect(host.querySelectorAll('[role="note"]')).toHaveLength(1);
 });
 
+it.each([
+  ['다만 이 기준은 승인 여부가 확인되지 않은 규정안에 적힌 내용이라, 확정된 운영 기준인지는 확인할 수 없어요.', false],
+  ['이 기준은 초안이라 승인 여부가 확인되지 않았습니다.', false],
+  ['공가 신청의 승인 여부가 확인되지 않았어요.', true],
+  ['지각·조퇴·외출·결석이 있으면 제외돼요.', true],
+])('separates status from policy details: %s', async (ending, keep) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply('아니요. 100%예요.\n\n' + ending, true)));
+  send('마일리지 조건은?');
+  await act(async () => {});
+  expect(host.textContent).toContain('아니요. 100%예요.');
+  expect(host.textContent?.includes(ending)).toBe(keep);
+  expect(host.querySelectorAll('[role="note"]')).toHaveLength(1);
+});
+
 it('sends one conversation ID and retains it when the panel is closed and reopened', async () => {
   const fetch = vi.fn().mockResolvedValue(reply('합성 응답'));
   vi.stubGlobal('fetch', fetch);
