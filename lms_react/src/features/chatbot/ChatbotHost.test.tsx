@@ -60,12 +60,16 @@ it('keeps one draft note below the answer and never carries it into the next rep
 });
 
 it.each([
+  ['이 기준은 승인 여부가 확인되지 않은 자료에 따른 안내예요.', false],
+  ['참고한 규정은 아직 공식 승인 전인 초안이에요.', false],
+  ['이 기준은 초안이므로 실제 적용 기간은 담당자에게 문의해 주세요.', true],
+  ['이 규정에 따른 공가 승인 여부는 확인되지 않았어요.', true],
   ['다만 이 기준은 승인 여부가 확인되지 않은 규정안에 적힌 내용이라, 확정된 운영 기준인지는 확인할 수 없어요.', false],
   ['이 기준은 초안이라 승인 여부가 확인되지 않았습니다.', false],
   ['공가 신청의 승인 여부가 확인되지 않았어요.', true],
   ['지각·조퇴·외출·결석이 있으면 제외돼요.', true],
 ])('separates status from policy details: %s', async (ending, keep) => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply('아니요. 100%예요.\n\n' + ending, true)));
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply('아니요. 100%예요. ' + ending, true)));
   send('마일리지 조건은?');
   await act(async () => {});
   expect(host.textContent).toContain('아니요. 100%예요.');

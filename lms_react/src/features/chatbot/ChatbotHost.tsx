@@ -23,17 +23,21 @@ interface Message {
   feedback?: 'up' | 'down';
 }
 
-// Only strip known boilerplate, never arbitrary sentences containing "초안".
+// Only strip standalone approval notices. Unknown words can carry policy
+// conditions, individual decisions or instructions, so preserve those sentences.
+function isPolicyNotice(sentence: string) {
+  const line = sentence.replace(/\*\*/g, '').trim();
+  if (!/초안|규정안|미승인|승인\s*(?:여부|상태|전|이|되지|된)|확정되지/.test(line)) return false;
+  if (!/초안|규정|기준|자료|문서|정책|지침/.test(line)) return false;
+  const statusWord = /^(?:다만|참고|단$|이$|본$|위$|해당|현재|아직|제공|사용|참조|따른|따라|기반|적힌|작성|포함|내용|안내|답변|기준|규정|자료|문서|정책|지침|운영|공식|최종|초안|미승인|승인|여부|상태|전인|전이|전$|확인|확정|되지|아니|않|수$|없|알$|된$)/;
+  return !/[\d%]/.test(line) && line.split(/[\s,.:!※]+/).filter(Boolean).every(word => statusWord.test(word));
+}
+
 function policyBody(text: string) {
-  const body = text
-    .replace(/(^|[.!?]\s+)(?:제공된 )?(?:\*\*)?초안(?:\*\*)?\s*기준으로는\s+/g, '$1')
-    .trim();
-  // Only remove a standalone status disclaimer at the end of a substantive answer.
-  const suffix = /(?:[.!?]\s+|\n+)([^\n.!?]+[.!?]?)$/u.exec(body);
-  if (!suffix) return body || text;
-  const line = suffix[1].replace(/\*\*/g, '').trim();
-  const statusOnly = /^(?:(?:다만|참고로|단)[, ]+)?(?:이 기준은 |해당 기준은 |이 규정은 |해당 규정은 )?(?:초안이며 |초안으로,? |초안이라,? )?승인 여부가 확인되지 않(?:았어요|았습니다|은 규정안에 적힌 내용이라,? 확정된 운영 기준인지는 확인할 수 없어요)\.?$/u;
-  return statusOnly.test(line) ? body.slice(0, -suffix[1].length).trim() || text : body || text;
+  const parts = text.trim().split(/((?<=[.!?])\s+|\n+)/);
+  while (parts.length > 1 && isPolicyNotice(parts[parts.length - 1])) parts.splice(-2);
+  while (parts.length > 1 && isPolicyNotice(parts[0])) parts.splice(0, 2);
+  return parts.join('').replace(/(^|[.!?]\s+)(?:제공된 )?(?:\*\*)?초안(?:\*\*)?\s*기준으로는\s+/g, '$1').trim() || text;
 }
 
 /** 다른 화면이 학습 도우미를 여는 신호 — 연습장 튜터의 「학습 도우미」 탭 */
