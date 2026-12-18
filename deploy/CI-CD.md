@@ -2,10 +2,10 @@
 
 이 설정은 기존 Django EC2·AI EC2·S3·CloudFront를 사용한다. 새 서버는 만들지 않는다.
 
-- develop/main 대상 PR 및 develop push: 배포 스크립트 테스트, React 테스트·빌드, API/AI 이미지 빌드·회귀 테스트.
-- main push 및 main에서 수동 실행: 위 검증 산출물을 그대로 ECR에 push하고 digest로 EC2에 배포한다. React는 S3 업로드 후 CloudFront를 갱신한다.
-- main 이외의 수동 실행은 검증만 한다. 현재 기본 브랜치가 main이므로 workflow가 main에 들어가기 전에는 UI의 수동 실행이 제공되지 않을 수 있다.
-- 원격 GitHub Actions 권한: OIDC, 저장소 `SKNETWORKS-FAMILY-AICAMP/SKN34-4th-2Team`의 `refs/heads/main`만 AWS 역할을 사용할 수 있다. 장기 AWS 키나 EC2 SSH 키를 GitHub에 저장하지 않는다.
+- develop/main 대상 PR 및 두 브랜치의 push에서 자동 검증한다. 배포 스크립트 테스트, React 테스트·빌드, API/AI 이미지 빌드·회귀 테스트를 유지한다.
+- 개인 저장소 소유자가 [verify-and-deploy](https://github.com/MoonSungHo-D/SKN34-4th-2Team/actions/workflows/deploy.yml) → Run workflow → main → **AWS 운영 배포** 체크 → Run workflow 순서로 실행한다.
+- 체크하지 않거나 다른 브랜치를 선택하면 검증만 한다. 배포 실행과 재실행은 최초 실행자와 재실행자가 모두 저장소 소유자여야 한다. 이전 버전의 실행을 재실행하면 당시 워크플로가 적용되므로 최신 main에서 새로 실행한다.
+- 배포용 산출물 저장과 업로드는 수동 배포에만 수행한다. 검증에 성공하면 deploy 작업에서 OIDC로 AWS 역할을 사용한다. 장기 AWS 키나 EC2 SSH 키를 GitHub에 저장하지 않는다.
 - 역할: `arn:aws:iam::711425439897:role/skn34-github-main-deploy`. 정책은 `iam/github-main-*.json`. 기존 ECR 2개, EC2 2대의 SSM 명령, 웹 버킷, CloudFront invalidation에 한정한다.
 
 ## 배포 순서
@@ -17,10 +17,9 @@
 - 문서 범위: 각 폴더의 `README.md`, `docs/` 아래 Markdown·PDF·이미지·XLSX, `assets/readme_image/` 아래 이미지. 정확한 확장자는 `deploy/changed_scope.py`에 정의한다.
 - 그 외 변경은 전체 검증 대상이다. 앱 코드·환경 설정·의존성·워크플로 변경이 문서와 섞여 있어도 전체 검증한다. 프롬프트 등 실행에 쓰일 수 있는 다른 위치의 Markdown은 문서로 간주하지 않는다.
 - PR은 base와 head의 merge-base부터 전체 변경을, push는 이벤트의 before부터 after까지 비교한다. 이름 변경은 이전·새 경로를 모두 검사하므로 코드를 문서 경로로 이동해도 생략하지 않는다.
-- 이력 조회 오류는 작업 실패로 처리하며 문서 변경으로 간주하지 않는다. 새 브랜치의 첫 push 및 수동 실행은 전체 검증한다. main 수동 실행은 문서만 바뀌었어도 재배포한다.
-- CI/CD 설정을 도입하는 이번 변경 자체는 코드·설정 변경이므로 전체 검증·main 배포 대상이다. 이후 문서만 변경한 PR·push부터 생략된다.
+- 이력 조회 오류는 작업 실패로 처리한다. 새 브랜치의 첫 push 및 수동 실행은 전체 검증한다. 수동 배포를 선택하면 문서만 바뀌었어도 배포한다.
 
-### 코드 변경·수동 실행
+### 수동 배포
 
 1. 테스트를 통과한 동일 이미지 산출물을 ECR에 push하고 digest를 고정한다.
 2. 각 서버의 현재 이미지·환경 파일을 `/opt/skn34-lms/releases/<commit>-<run>-<attempt>/`에 권한 제한 백업한다.
@@ -48,9 +47,9 @@
 
 PR의 verify job은 AWS 운영 권한 없이 실행된다. main 배포 및 OIDC 실제 인증의 최종 확인은 최초 main 배포 시 수행된다. 부분 회귀 테스트와 상태 확인은 실제 사용자 첨삭 품질·전체 화면 동작 검증을 대체하지 않는다.
 
-## 실제 GitHub OIDC 식별자
+## 원본 팀 저장소의 GitHub OIDC 식별자
 
-이 저장소의 현재 토큰 `sub`에는 이름뿐 아니라 조직/저장소 ID가 포함된다.
+아래 값은 원본 팀 저장소 기준이며 개인 포크에 그대로 적용하지 않는다.
 `repo:SKNETWORKS-FAMILY-AICAMP@169222902/SKN34-4th-2Team@1373784236:ref:refs/heads/main`
 
 AWS 신뢰 정책은 위 값과 `aud=sts.amazonaws.com`을 정확히 일치시킨다. 이름만 있는 과거 형식으로 되돌리면 `AssumeRoleWithWebIdentity`가 거절된다. 다른 저장소에 적용할 때는 그 저장소의 실제 식별자를 확인하며, 오류를 피하려고 와일드카드로 범위를 넓히지 않는다.
